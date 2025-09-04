@@ -1,0 +1,24 @@
+# scraping_targets.yaml
+
+or_royales.json:
+  archive,royales-francaises.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+  archive,romaines.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+
+cgb_testons_complets.json:
+  archive,royales-francaises.html:
+    - - critere1: "FRANÇOIS Ier LE RESTAURATEUR DES LETTRES,$,FRANÇOIS IER LE RESTAURATEUR DES LETTRES"
+        ctrl: "eaa2c1d13ead15d80b1ecda5c65d0ba1"
+      - critere2: "Teston,$,Teston"
+        ctrl: "4db2596df407edbb6de2452bb5c3a7c5"
+    - - critere1: "FRANÇOIS Ier LE RESTAURATEUR DES LETTRES,$,FRANÇOIS IER LE RESTAURATEUR DES LETTRES"
+        ctrl: "eaa2c1d13ead15d80b1ecda5c65d0ba1"
+      - critere2: "Teston de Bretagne,$,Teston de Bretagne"
+        ctrl: "28e142db77e6cb6cfbc7beb22150af20"
+    - - critere1: "FRANÇOIS Ier LE RESTAURATEUR DES LETTRES,$,FRANÇOIS IER LE RESTAURATEUR DES LETTRES"
+        ctrl: "eaa2c1d13ead15d80b1ecda5c65d0ba1"
+      - critere2: "Teston du Dauphiné,$,Teston du Dauphiné"
+        ctrl: "290c0a9b4ecfb0ebfc582a908a351bc5"

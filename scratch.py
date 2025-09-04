@@ -4,6 +4,10 @@ import re
 import time
 import json
 import urllib.parse
+import os
+import yaml
+
+SLEEPING_TIME = None  # e.g., 0.1. This is used to avoid being flagged as a spam. Though it seems unnecessary for cgb.fr.
 
 # Base URL du site
 BASE_URL = "https://www.cgb.fr/"
@@ -20,33 +24,25 @@ all_database = {}
 # Si vous souhaitez déboguer une seule pièce, entrez son URL ici.
 # Laissez None pour un scraping complet.
 DEBUG_URL = None  # <-- Insérez l'URL de la pièce ici pour le mode débogage
+
+
 # =========================================================================
 
 # === CIBLES DE SCRAPING AVEC LES VALEURS CTRL SPÉCIFIÉES ===
-# Liste des critères de recherche pour le critère2 avec leurs ctrl associés
-SCRAPING_TARGETS = [
-    {
-        "critere1_key": "FRANÇOIS Ier LE RESTAURATEUR DES LETTRES,$,FRANÇOIS IER LE RESTAURATEUR DES LETTRES",
-        "critere2_key": "Teston,$,Teston",
-        "critere_name": "Teston",
-        "critere1_ctrl": "eaa2c1d13ead15d80b1ecda5c65d0ba1",
-        "critere2_ctrl": "4db2596df407edbb6de2452bb5c3a7c5"
-    },
-    {
-        "critere1_key": "FRANÇOIS Ier LE RESTAURATEUR DES LETTRES,$,FRANÇOIS IER LE RESTAURATEUR DES LETTRES",
-        "critere2_key": "Teston de Bretagne,$,Teston de Bretagne",
-        "critere_name": "Teston de Bretagne",
-        "critere1_ctrl": "eaa2c1d13ead15d80b1ecda5c65d0ba1",
-        "critere2_ctrl": "28e142db77e6cb6cfbc7beb22150af20"
-    },
-    {
-        "critere1_key": "FRANÇOIS Ier LE RESTAURATEUR DES LETTRES,$,FRANÇOIS IER LE RESTAURATEUR DES LETTRES",
-        "critere2_key": "Teston du Dauphiné,$,Teston du Dauphiné",
-        "critere_name": "Teston du Dauphiné",
-        "critere1_ctrl": "eaa2c1d13ead15d80b1ecda5c65d0ba1",
-        "critere2_ctrl": "290c0a9b4ecfb0ebfc582a908a351bc5"
-    }
-]
+# Liste des json, puis des shop, puis des recherches avec leur ctrl associés
+def load_targets_from_yaml(filename="scraping_targets.yaml"):
+    """
+    Loads scraping targets from a YAML file.
+    """
+    try:
+        with open(filename, 'r', encoding='utf-8') as file:
+            return yaml.safe_load(file)
+    except FileNotFoundError:
+        print(f"Error: The file '{filename}' was not found.")
+        return {}
+    except yaml.YAMLError as e:
+        print(f"Error parsing the YAML file: {e}")
+        return {}
 
 
 def process_single_piece(session, url):
@@ -126,12 +122,12 @@ def process_single_piece(session, url):
                     label = cells[0].get_text(strip=True)
                     value = cells[1].get_text(strip=True)
                     if label == 'Estimation :':
-                        piece_data['prix_de_depart'] = value.replace('\xa0', ' ').strip()
+                        piece_data['prix_de_depart'] = value.replace('\xa0', ' ').replace('€', '').strip()
                     elif label == 'Prix :':
                         if value.lower() != 'pas d\'offre':
-                            piece_data['prix_d_adjudication'] = value.replace('\xa0', ' ').strip()
+                            piece_data['prix_d_adjudication'] = value.replace('\xa0', ' ').replace('€', '').strip()
                     elif label == 'Offre maximum :':
-                        piece_data['offre_maximum'] = value.replace('\xa0', ' ').strip()
+                        piece_data['offre_maximum'] = value.replace('\xa0', ' ').replace('€', '').strip()
                     elif label == 'Fin de la vente :':
                         year_match = re.search(r'\b(19|20)\d{2}\b', value)
                         if year_match:
@@ -171,21 +167,22 @@ def process_single_piece(session, url):
         return {'error': f"Erreur lors du scraping de l'URL {url}: {e}"}
 
 
-def scrape_category(critere1_key, critere2_key, critere_name, critere1_ctrl, critere2_ctrl):
+def scrape_category(criteres, shop="archive,royales-francaises.html"):
     """Fonction qui gère le scraping complet pour une catégorie."""
     global session
     all_piece_urls = []
 
-    print(f"\n--- ÉTABLISSEMENT DE LA SESSION ET APPLICATION DES CRITÈRES pour la catégorie : {critere_name} ---")
+    print(f"\n--- ÉTABLISSEMENT DE LA SESSION ET APPLICATION DES CRITÈRES pour la catégorie ---")
     try:
-        session.get(BASE_URL + "archive,royales-francaises.html", headers=HEADERS).raise_for_status()
-        time.sleep(0.1)
-        session.get(BASE_URL + "navigation_critere.php", params={
-            "critere1": critere1_key,
-            "ctrl": critere1_ctrl}, headers=HEADERS).raise_for_status()
-        time.sleep(0.1)
+        session.get(BASE_URL + shop, headers=HEADERS).raise_for_status()
+        if SLEEPING_TIME:
+            time.sleep(SLEEPING_TIME)
+        if len(criteres) > 1:
+            for critere in criteres[:-1]:
+                session.get(BASE_URL + "navigation_critere.php", params=critere, headers=HEADERS).raise_for_status()
+                time.sleep(0.1)
         final_response = session.get(BASE_URL + "navigation_critere.php",
-                                     params={"critere2": critere2_key, "ctrl": critere2_ctrl},
+                                     params=criteres[-1],
                                      headers=HEADERS)
         final_response.raise_for_status()
         print("Session et critères de recherche appliqués avec succès.")
@@ -218,7 +215,7 @@ def scrape_category(critere1_key, critere2_key, critere_name, critere1_ctrl, cri
         page_url = f"{BASE_URL}navigation_page.php?page={page_num}"
         referer_headers = HEADERS.copy()
         referer_headers[
-            'Referer'] = f"{BASE_URL}navigation_page.php?page={page_num - 1}" if page_num > 1 else f"{BASE_URL}navigation_critere.php?critere2={urllib.parse.quote_plus(critere2_key)}&ctrl={critere2_ctrl}"
+            'Referer'] = f"{BASE_URL}navigation_page.php?page={page_num - 1}"
         try:
             page_response = session.get(page_url, headers=referer_headers)
             page_response.raise_for_status()
@@ -232,10 +229,11 @@ def scrape_category(critere1_key, critere2_key, critere_name, critere1_ctrl, cri
                     all_piece_urls.append(full_url)
         except requests.exceptions.RequestException as e:
             print(f"Erreur lors du scraping de la page {page_num} : {e}")
-        time.sleep(0.1)
+        if SLEEPING_TIME:
+            time.sleep(SLEEPING_TIME)
 
     print("-" * 30)
-    print(f"Total de {len(all_piece_urls)} URLs de pièces collectées pour '{critere_name}'.")
+    print(f"Total de {len(all_piece_urls)} URLs de pièces collectées.")
 
     print("--- SCRAPING DES DONNÉES DE CHAQUE PIÈCE ---")
     for i, url in enumerate(all_piece_urls):
@@ -252,7 +250,8 @@ def scrape_category(critere1_key, critere2_key, critere_name, critere1_ctrl, cri
         # Ajout des données à la base de données consolidée
         all_database[key] = piece_data
 
-        time.sleep(0.1)
+        if SLEEPING_TIME:
+            time.sleep(SLEEPING_TIME)
 
 
 # =========================================================================
@@ -274,14 +273,17 @@ if DEBUG_URL:
     print("-" * 30)
     print("Débogage terminé. Le script n'a pas généré de fichier JSON.")
 else:
-    # Mode de scraping complet
-    for target in SCRAPING_TARGETS:
-        scrape_category(target["critere1_key"], target["critere2_key"], target["critere_name"], target["critere1_ctrl"],
-                        target["critere2_ctrl"])
-
-    print("-" * 30)
-    print("Scraping de toutes les catégories terminé. Création du fichier de sortie unique.")
-    print(f"Nombre total de pièces dans la base de données : {len(all_database)}")
-    with open('cgb_testons_complets.json', 'w', encoding='utf-8') as f:
-        json.dump(all_database, f, indent=4, ensure_ascii=False)
-    print("Données sauvegardées dans 'cgb_testons_complets.json'.")
+    SCRAPING_TARGETS = load_targets_from_yaml()
+    for separate_json, targets in SCRAPING_TARGETS.items():
+        all_database = {}
+        if os.path.exists(separate_json):
+            continue
+        for shop, targets in targets.items():
+            for target in targets:
+                scrape_category(target, shop)
+            print("-" * 30)
+        print("Scraping de toutes les catégories terminé. Création du fichier de sortie unique.")
+        print(f"Nombre total de pièces dans la base de données : {len(all_database)}")
+        with open(separate_json, 'w', encoding='utf-8') as f:
+            json.dump(all_database, f, indent=4, ensure_ascii=False)
+        print(f"Données sauvegardées dans {separate_json}.")
