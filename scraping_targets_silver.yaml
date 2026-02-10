@@ -1,0 +1,31 @@
+# scraping_targets.yaml
+
+argent_218.json:
+  boutique,royales-francaises.html:
+    - - critere5: "argent,$,argent"
+        ctrl: "1c0993d11944426705e705251a2c63a0"
+  boutique,modernes.html:
+    - - critere5: "argent,$,argent"
+        ctrl: "1c0993d11944426705e705251a2c63a0"
+  boutique,monde.html:
+    - - critere5: "argent,$,argent"
+        ctrl: "1c0993d11944426705e705251a2c63a0"
+  #boutique,feodales.html:
+  #  - - critere5: "argent,$,argent"
+  #      ctrl: "1c0993d11944426705e705251a2c63a0"
+  #boutique,gauloises.html:
+  #  - - critere5: "argent,$,argent"
+  #      ctrl: "1c0993d11944426705e705251a2c63a0"
+  #boutique,romaines.html:
+  #  - - critere5: "argent,$,argent"
+  #      ctrl: "1c0993d11944426705e705251a2c63a0"
+  #boutique,grecques.html:
+  #  - - critere5: "argent,$,argent"
+  #      ctrl: "1c0993d11944426705e705251a2c63a0"
+  #boutique,byzantines.html:
+  #  - - critere5: "argent,$,argent"
+  #      ctrl: "1c0993d11944426705e705251a2c63a0"
+  #boutique,merovingiennes.html:
+  #  - - critere5: "argent,$,argent"
+  #      ctrl: "1c0993d11944426705e705251a2c63a0"
+
