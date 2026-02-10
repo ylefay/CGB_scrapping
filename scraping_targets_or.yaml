@@ -1,7 +1,0 @@
-or.json:
-  boutique,royales-francaises.html:
-    - - critere5: "or,$,or"
-        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
-  boutique,modernes.html:
-    - - critere5: "or,$,or"
-        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
