@@ -23,14 +23,19 @@ all_database = {}
 # === MODE DE DÉBOGAGE ===
 # Si vous souhaitez déboguer une seule pièce, entrez son URL ici.
 # Laissez None pour un scraping complet.
-DEBUG_URL = None  # <-- Insérez l'URL de la pièce ici pour le mode débogage
+
+# DEBUG_ITEM_URL = "https://www.cgb.fr/dombes-principaute-de-dombes-henri-ii-de-montpensier-teston-2e-type-tb-ttb,bfe_258263,a.html"  # <-- Insérez l'URL de la pièce ici pour le mode débogage
+DEBUG_SHOP_URL = "boutique,feodales.html"
+# DEBUG_ITEM_URL = "https://www.cgb.fr/lorraine-duche-de-lorraine-leopold-ier-ecu-dit-daubonne-ttb-sup,bfe_1020634,a.html"
+# DEBUG_SHOP_URL = None
+DEBUG_ITEM_URL = None
 
 
 # =========================================================================
 
 # === CIBLES DE SCRAPING AVEC LES VALEURS CTRL SPÉCIFIÉES ===
 # Liste des json, puis des shop, puis des recherches avec leur ctrl associés
-def load_targets_from_yaml(filename="scraping_targets.yaml"):
+def load_targets_from_yaml(filename="scraping_targets_silver.yaml"):
     """
     Loads scraping targets from a YAML file.
     """
@@ -45,7 +50,7 @@ def load_targets_from_yaml(filename="scraping_targets.yaml"):
         return {}
 
 
-def process_single_piece(session, url):
+def process_single_piece(session, url, shop=None):
     """Scrapes et traite une seule pièce en mode débogage ou normal."""
     try:
         piece_response = session.get(url, headers=HEADERS)
@@ -61,13 +66,26 @@ def process_single_piece(session, url):
             'etat': 'Non renseigné',
             'prix_de_depart': 'Non renseigné',
             'prix_d_adjudication': 'Non renseigné',
-            'offre_maximum': 'Non renseigné'
+            'offre_maximum': 'Non renseigné',
+            'poids': 'Non renseigné',
+            'metal': 'Non renseigné',
+            'titre': 'Non renseigné',
+            'shop': shop
         }
 
         # --- EXTRACTION DE L'ATELIER ET DE L'ÉTAT ---
         atelier_info = piece_soup.find('span', string='Nom de l\'atelier/ville : ')
+        metal_info = piece_soup.find('span', string='Métal : ')
+        poids_info = piece_soup.find('span', string='Poids : ')
+        titre_info = piece_soup.find('span', string='Titre en millième : ')
         if atelier_info:
             piece_data['atelier'] = atelier_info.find_next_sibling('span').get_text(strip=True)
+        if metal_info:
+            piece_data['metal'] = metal_info.find_next_sibling('span').get_text(strip=True)
+        if poids_info:
+            piece_data['poids'] = poids_info.find_next_sibling('span').get_text(strip=True)
+        if titre_info:
+            piece_data['titre'] = titre_info.find_next_sibling('span').get_text(strip=True)
 
         etat_info_div = piece_soup.find('div', class_=re.compile(r'bouton.*couleur'))
         if etat_info_div:
@@ -87,8 +105,11 @@ def process_single_piece(session, url):
         if prixvente_div:
             piece_data['type_vente'] = 'Vente directe'
             prix_match = re.search(r'Prix\s*:\s*<span[^>]+>([\d\s]*\.?\d*)', str(prixvente_div))
+            prix_match2 = re.search(r'itemprop="price">([\d\s.]+)', str(prixvente_div))
             if prix_match:
                 piece_data['prix_vente'] = prix_match.group(1).strip()
+            if prix_match2:
+                piece_data['prix_vente'] = prix_match2.group(1).strip()
             date_match = re.search(r'notre boutique internet \((\d{4})\)', str(prixvente_div))
             if date_match:
                 piece_data['date_vente'] = date_match.group(1)
@@ -245,7 +266,7 @@ def scrape_category(criteres, shop="archive,royales-francaises.html"):
         else:
             key = f"unknown_{i}"
 
-        piece_data = process_single_piece(session, url)
+        piece_data = process_single_piece(session, url, shop)
 
         # Ajout des données à la base de données consolidée
         all_database[key] = piece_data
@@ -257,17 +278,17 @@ def scrape_category(criteres, shop="archive,royales-francaises.html"):
 # =========================================================================
 # Démarrage du script
 # =========================================================================
-if DEBUG_URL:
-    print(f"--- MODE DÉBOGAGE: Traitement de la pièce {DEBUG_URL} ---")
+if DEBUG_ITEM_URL:
+    print(f"--- MODE DÉBOGAGE: Traitement de la pièce {DEBUG_ITEM_URL} ---")
 
     try:
-        session.get(BASE_URL + "archive,royales-francaises.html", headers=HEADERS).raise_for_status()
+        session.get(BASE_URL + DEBUG_SHOP_URL, headers=HEADERS).raise_for_status()
         time.sleep(0.1)
     except requests.exceptions.RequestException as e:
         print(f"Erreur lors de l'établissement de la session : {e}")
         exit()
 
-    result = process_single_piece(session, DEBUG_URL)
+    result = process_single_piece(session, DEBUG_ITEM_URL)
     print("--- Résultat du débogage ---")
     print(json.dumps(result, indent=4, ensure_ascii=False))
     print("-" * 30)
@@ -277,6 +298,7 @@ else:
     for separate_json, targets in SCRAPING_TARGETS.items():
         all_database = {}
         if os.path.exists(separate_json):
+            print(f"{separate_json} existe")
             continue
         for shop, targets in targets.items():
             for target in targets:

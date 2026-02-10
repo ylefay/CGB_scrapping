@@ -1,85 +1,30 @@
 import json
+from utils import calculate_freedman_diaconis_bins, clean_and_calculate_price
+import numpy as np
+import matplotlib.pyplot as plt
 import os
 import re
-import math
-import matplotlib.pyplot as plt
-import numpy as np
 
 """
-Seulement les pièces en effet vendues sont comptées.
+Les invendus sont inclus à leur prix de départ.
 """
 # Nom du fichier JSON à lire
-JSON_FILE = 'cgb_testons_complets.json'
+JSON_FILE = 'or.json'
 
 # Dossier où les histogrammes seront sauvegardés
-OUTPUT_DIR = 'histograms'
+OUTPUT_DIR = './output/'
 if not os.path.exists(OUTPUT_DIR):
     os.makedirs(OUTPUT_DIR)
     print(f"Dossier '{OUTPUT_DIR}' créé.")
 
-
-def calculate_final_price(price_str, fees_str):
-    """
-    Calcule le prix final en ajoutant les frais de participation.
-    Exemples: '490 €' et '18%' -> 490 * 1.18
-    """
-    if not price_str or not fees_str:
-        return None
-
-    # Nettoyage et conversion du prix
-    clean_price = re.sub(r'[^0-9,.]', '', price_str).replace(',', '.')
-    if not clean_price:
-        return None
-    price = float(clean_price)
-
-    # Nettoyage et conversion des frais
-    clean_fees = re.sub(r'[^0-9.]', '', fees_str)
-    if not clean_fees:
-        return None
-    fees = float(clean_fees) / 100.0
-
-    return price * (1 + fees)
-
-
-def calculate_bins_by_price_interval(data, interval_percentage=0.05):
-    """
-    Calcule le nombre de bins pour que chaque bin représente un intervalle
-    fixe d'un certain pourcentage de l'étendue des prix (max - min).
-    """
-    if len(data) < 2:
-        return 5
-
-    min_price = min(data)
-    max_price = max(data)
-    price_range = max_price - min_price
-
-    if price_range <= 0:
-        return 5
-
-    # Largeur du bin, 5% de l'étendue des prix
-    bin_width = price_range * interval_percentage
-
-    # Nombre de bins = étendue totale / largeur de bin
-    num_bins = math.ceil(price_range / bin_width)
-
-    # S'assurer d'un minimum de 5 bins pour la lisibilité
-    if num_bins < 5:
-        num_bins = 5
-
-    return num_bins
-
-
-try:
-    with open(JSON_FILE, 'r', encoding='utf-8') as f:
-        database = json.load(f)
-except FileNotFoundError:
-    print(f"Erreur : Le fichier '{JSON_FILE}' n'a pas été trouvé.")
-    exit()
+with open(JSON_FILE, 'r', encoding='utf-8') as f:
+    database = json.load(f)
 
 print(f"Fichier '{JSON_FILE}' chargé. Début du traitement des données...")
 
 prices_by_atelier = {}
 processed_count = 0
+all_prices = []
 
 for key, piece_data in database.items():
     processed_count += 1
@@ -91,12 +36,20 @@ for key, piece_data in database.items():
 
     final_price = None
 
-    if type_vente == 'Enchère':
+    if type_vente in ['Enchère', 'Enchère en cours']:
         prix_d_adjudication = piece_data.get('prix_d_adjudication')
         frais = piece_data.get('frais_acheteur')
 
-        if prix_d_adjudication and frais:
-            final_price = calculate_final_price(prix_d_adjudication, frais)
+        # Vérification du prix d'adjudication
+        if prix_d_adjudication and prix_d_adjudication != 'Non renseigné':
+            final_price = clean_and_calculate_price(prix_d_adjudication, frais)
+        else:
+            # Si pas d'enchère, on prend le prix de départ/estimation
+            prix_de_depart = piece_data.get('prix_de_depart')
+            if prix_de_depart:
+                clean_price = re.sub(r'[^0-9,.]', '', prix_de_depart).replace(',', '.')
+                if clean_price:
+                    final_price = float(clean_price)
 
     elif type_vente == 'Vente directe':
         prix_vente = piece_data.get('prix_vente')
@@ -109,6 +62,7 @@ for key, piece_data in database.items():
         if atelier not in prices_by_atelier:
             prices_by_atelier[atelier] = []
         prices_by_atelier[atelier].append(final_price)
+        all_prices.append(final_price)
 
 print("-" * 30)
 print("Données traitées. Début de la génération des histogrammes.")
@@ -120,8 +74,7 @@ for atelier, prices in prices_by_atelier.items():
         histogram_count += 1
         print(f"Génération de l'histogramme pour l'atelier : '{atelier}' ({len(prices)} prix)...")
 
-        # Appel de la nouvelle fonction pour déterminer le nombre de bins
-        num_bins = calculate_bins_by_price_interval(prices)
+        num_bins = calculate_freedman_diaconis_bins(prices)
 
         plt.figure(figsize=(10, 6))
         plt.hist(prices, bins=num_bins, edgecolor='black', alpha=0.7)
@@ -130,10 +83,32 @@ for atelier, prices in prices_by_atelier.items():
         plt.ylabel('Nombre de pièces')
         plt.grid(axis='y', alpha=0.75)
 
-        # Sauvegarde du graphique
         safe_atelier_name = re.sub(r'[\\/:*?"<>|]', '', atelier)
         plt.savefig(os.path.join(OUTPUT_DIR, f'histogram_{safe_atelier_name}.png'))
         plt.close()
 
 print("-" * 30)
 print(f"Génération terminée. {histogram_count} histogrammes ont été créés dans le dossier '{OUTPUT_DIR}'.")
+
+print(f"Moyenne et écart-type des prix: {np.mean(all_prices)}+/-{np.std(all_prices)}")
+
+if len(all_prices) >= 5:
+    print(f"Génération de l'histogramme pour toutes les pièces ({len(all_prices)} prix)...")
+    all_prices = np.array(all_prices)
+    all_prices = all_prices[all_prices <= 7500]
+    num_bins = calculate_freedman_diaconis_bins(all_prices)
+
+    plt.figure(figsize=(12, 8))
+    plt.hist(all_prices, bins=num_bins, edgecolor='black', alpha=0.7)
+    plt.title('Distribution des prix pour toutes les pièces du jeu de données')
+    plt.xlabel('Prix (€)')
+    plt.ylabel('Nombre de pièces')
+    plt.grid(axis='y', alpha=0.75)
+
+    plt.savefig(os.path.join(OUTPUT_DIR, 'histogram_tous_les_prix.png'))
+    plt.close()
+
+    print("-" * 30)
+    print(f"Génération terminée. L'histogramme unique a été créé dans le dossier '{OUTPUT_DIR}'.")
+else:
+    print("Moins de 5 prix trouvés. La génération de l'histogramme n'est pas pertinente.")

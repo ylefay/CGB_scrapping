@@ -1,10 +1,26 @@
 # scraping_targets.yaml
 
-or_royales.json:
+or.json:
   archive,royales-francaises.html:
     - - critere5: "or,$,or"
         ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
   archive,romaines.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+  archive,grecques.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+  archive,gauloises.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+or2.json:
+  archive,byzantines.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+  archive,merovingiennes.html:
+    - - critere5: "or,$,or"
+        ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
+  archive,modernes.html:
     - - critere5: "or,$,or"
         ctrl: "d01cb5aa962997193b1942b8dfb0acb9"
 
